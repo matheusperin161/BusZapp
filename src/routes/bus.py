@@ -208,12 +208,20 @@ def create_incident():
     if inc_type not in VALID_TYPES:
         return jsonify({'error': f'Tipo inválido. Use: {", ".join(VALID_TYPES)}'}), 400
 
+    def _coordenada(nome):
+        try:
+            return float(data[nome]) if data.get(nome) is not None else None
+        except (TypeError, ValueError):
+            return None
+
     incident = DriverIncident(
         driver_id=driver_id,
         bus_number=bus_number or None,
         route_id=route_id or None,
         type=inc_type,
         description=description or None,
+        latitude=_coordenada('latitude'),
+        longitude=_coordenada('longitude'),
     )
     db.session.add(incident)
 

@@ -306,6 +306,11 @@ class DriverTrip(db.Model):
     bus_number     = db.Column(db.String(20),  nullable=True)
     started_at     = db.Column(db.DateTime,    default=datetime.utcnow, nullable=False)
     ended_at       = db.Column(db.DateTime,    nullable=True)
+    # lotação informada pelo motorista (vazio | cheio | lotado) e quando
+    lotacao        = db.Column(db.String(10),  nullable=True)
+    lotacao_em     = db.Column(db.DateTime,    nullable=True)
+
+    LOTACOES = ('vazio', 'cheio', 'lotado')
 
     driver = db.relationship('Motorista', backref=db.backref('trips', lazy='dynamic'))
 
@@ -320,6 +325,8 @@ class DriverTrip(db.Model):
             'bus_number':     self.bus_number,
             'started_at':     self.started_at.isoformat() if self.started_at else None,
             'ended_at':       self.ended_at.isoformat() if self.ended_at else None,
+            'lotacao':        self.lotacao,
+            'lotacao_em':     self.lotacao_em.isoformat() if self.lotacao_em else None,
         }
 
 
@@ -352,6 +359,10 @@ class DriverIncident(db.Model):
     description = db.Column(db.Text, nullable=True)
     status     = db.Column(db.String(20), default='aberto', nullable=False)  # 'aberto' | 'resolvido'
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    # foto anexada pelo app e local da ocorrência (aparece no mapa do admin)
+    photo      = db.Column(db.String(255), nullable=True)
+    latitude   = db.Column(db.Float, nullable=True)
+    longitude  = db.Column(db.Float, nullable=True)
 
     driver = db.relationship('Motorista', backref=db.backref('incidents', lazy='dynamic'))
 
@@ -366,7 +377,55 @@ class DriverIncident(db.Model):
             'description': self.description,
             'status': self.status,
             'created_at': self.created_at.isoformat() if self.created_at else None,
+            'photo': self.photo,
+            'latitude': self.latitude,
+            'longitude': self.longitude,
         }
+
+
+class EscalaMotorista(db.Model):
+    """Escala do motorista: em que dia, em qual linha e em que horário ele trabalha."""
+    __tablename__ = 'escala_motorista'
+    __table_args__ = (
+        db.UniqueConstraint('motorista_id', 'data', 'inicio', name='uq_escala_motorista_data_inicio'),
+    )
+
+    id           = db.Column(db.Integer, primary_key=True)
+    motorista_id = db.Column(db.Integer, db.ForeignKey('motoristas.id', ondelete='CASCADE'), nullable=False, index=True)
+    data         = db.Column(db.Date, nullable=False, index=True)
+    linha        = db.Column(db.String(100), nullable=True)   # "7 - Centro - Efapi"
+    inicio       = db.Column(db.String(5), nullable=False)    # "06:00"
+    fim          = db.Column(db.String(5), nullable=False)    # "14:00"
+    observacao   = db.Column(db.String(200), nullable=True)
+    criado_em    = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+    motorista = db.relationship('Motorista', backref=db.backref('escalas', lazy='dynamic', cascade='all, delete-orphan'))
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'motorista_id': self.motorista_id,
+            'motorista_nome': self.motorista.nome if self.motorista else None,
+            'data': self.data.isoformat(),
+            'linha': self.linha,
+            'inicio': self.inicio,
+            'fim': self.fim,
+            'observacao': self.observacao,
+        }
+
+
+class EmbarqueQR(db.Model):
+    """Embarque pago pelo QR Code do passageiro. O nonce único impede usar o mesmo QR duas vezes."""
+    __tablename__ = 'embarque_qr'
+
+    id             = db.Column(db.Integer, primary_key=True)
+    nonce          = db.Column(db.String(32), unique=True, nullable=False)
+    user_id        = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False, index=True)
+    motorista_id   = db.Column(db.Integer, db.ForeignKey('motoristas.id', ondelete='SET NULL'), nullable=True)
+    transaction_id = db.Column(db.Integer, db.ForeignKey('transaction.id', ondelete='SET NULL'), nullable=True)
+    linha          = db.Column(db.String(100), nullable=True)
+    valor          = db.Column(db.Float, nullable=False)
+    criado_em      = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
 
 
 class EmailVerificationToken(db.Model):

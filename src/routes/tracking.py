@@ -128,6 +128,7 @@ def get_bus_location(bus_id):
 
     schedule = BusSchedule.query.filter_by(bus_id=bus_id).first()
     trip_active = False
+    lotacao = None
     if schedule and schedule.bus_number:
         active_trip = (
             DriverTrip.query
@@ -136,10 +137,11 @@ def get_bus_location(bus_id):
             .first()
         )
         trip_active = active_trip is not None
+        lotacao = active_trip.lotacao if active_trip else None
 
     bus_location = BusLocation.query.filter_by(bus_id=bus_id).first()
     if not bus_location:
-        return jsonify({'found': False, 'trip_active': trip_active}), 200
+        return jsonify({'found': False, 'trip_active': trip_active, 'lotacao': lotacao}), 200
 
     route = None
     if schedule:
@@ -157,7 +159,7 @@ def get_bus_location(bus_id):
             data['next_stop'] = first['stop'].to_dict(eta_minutes=first['eta_minutes'])
             data['distance_to_stop'] = first['distance_meters']
 
-    return jsonify({'found': True, 'trip_active': trip_active, 'data': data}), 200
+    return jsonify({'found': True, 'trip_active': trip_active, 'lotacao': lotacao, 'data': data}), 200
 
 
 @tracking_bp.route('/route/<route_number>', methods=['GET'])
